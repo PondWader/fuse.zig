@@ -361,6 +361,8 @@ pub const Fuse = struct {
     allocator: ?std.mem.Allocator = null,
     kernel_flags: ?protocol.CapFlags = null,
 
+    active: std.atomic.Value(bool) = .init(false),
+
     /// Mounts a new fuse filesystem at the given mount point.
     pub fn mount(allocator: std.mem.Allocator, mount_point: []const u8, options: MountOptions, handlers: *const MessageHandlers) !@This() {
         var arena_allocator = std.heap.ArenaAllocator.init(allocator);
@@ -411,10 +413,16 @@ pub const Fuse = struct {
     /// Starts the read loop of the fuse device file handle.
     /// This function takes a buffer for reading which should be at least `MIN_READ_BUFFER_SIZE` in size.
     pub fn startWithBuf(self: *@This(), buf: []u8) !void {
-        while (true) {
+        self.active.store(true, .monotonic);
+        while (self.active.load(.monotonic)) {
             const res = try std.posix.read(self.fd, buf);
             try self.handleBuf(buf[0..res]);
         }
+    }
+
+    pub fn stop(self: *@This()) !void {
+        self.active.store(false, .monotonic);
+        try self.unmount();
     }
 
     /// Used to handle data read from the file descriptor.

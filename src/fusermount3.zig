@@ -106,7 +106,6 @@ fn spawn(
         // This will run in the child
         std.posix.close(posix.STDIN_FILENO);
         try std.posix.dup2(null_fd, posix.STDOUT_FILENO);
-        try std.posix.dup2(null_fd, posix.STDERR_FILENO);
         if (net_fd >= 0) {
             try std.posix.dup2(net_fd, 3);
         }

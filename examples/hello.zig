@@ -4,6 +4,10 @@ const fusez = @import("fusez");
 var name_buf: [128]u8 = undefined;
 var name_len: usize = 0;
 
+var fs: fusez.Fuse = undefined;
+
+const SIG = std.posix.system.SIG;
+
 pub fn main() !void {
     @memcpy(name_buf[0..5], "world");
     name_len = 5;
@@ -24,12 +28,25 @@ pub fn main() !void {
         std.process.exit(1);
     }
 
-    var fuse = try fusez.Fuse.mount(allocator, mount_path.?, .{}, &handlers);
-    defer fuse.unmount() catch unreachable;
+    const action: std.posix.Sigaction = .{ 
+        .handler = .{ .handler = stop },
+        .mask = std.posix.sigemptyset(),
+        .flags = std.posix.SA.RESTART,
+    };
+    std.posix.sigaction(SIG.INT, &action, null);
+
+    fs = try fusez.Fuse.mount(allocator, mount_path.?, .{}, &handlers);
 
     std.debug.print("Mounted filesystem at {s}\n", .{mount_path.?});
 
-    try fuse.start();
+    try fs.start();
+}
+
+fn stop(s: i32) callconv(.c) void {
+    _ = s;
+    fs.stop() catch unreachable;
+
+    std.process.exit(0);
 }
 
 fn stat(ino: u64) !fusez.protocol.Attr {
